@@ -23,10 +23,10 @@ namespace ControleGastos.Api.Models
 
         // FK Pessoa
         public int PessoaId { get; set; }
-        public Pessoa? Pessoa { get; set; }
+        public Pessoa Pessoa { get; set; } = null!;
 
         // FK Categoria
         public int CategoriaId { get; set; }
-        public Categoria? Categoria { get; set; }
+        public Categoria Categoria { get; set; } = null!;
     }
 }

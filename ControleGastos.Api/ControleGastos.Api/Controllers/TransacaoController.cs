@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using ControleGastos.Api.Data;
 using ControleGastos.Api.Models;
+using ControleGastos.Api.Dtos;
 
 namespace ControleGastos.Api.Controllers
 {
@@ -9,6 +10,7 @@ namespace ControleGastos.Api.Controllers
     /// Controller responsável pelo gerenciamento das transações.
     /// Contém validações de regras de negócio conforme especificado no teste técnico.
     /// </summary>
+    
     [ApiController]
     [Route("api/[controller]")]
     public class TransacaoController : ControllerBase
@@ -22,16 +24,16 @@ namespace ControleGastos.Api.Controllers
 
         // GET: api/transacao
         [HttpGet]
-        public async Task<ActionResult> Get()
+        public async Task<ActionResult<IEnumerable<TransacaoReadDto>>> Get()
         {
             var transacoes = await _context.Transacoes
                 .Include(t => t.Pessoa)
                 .Include(t => t.Categoria)
-                .Select(t => new
+                .Select(t => new TransacaoReadDto
                 {
-                    t.Id,
-                    t.Descricao,
-                    t.Valor,
+                    Id = t.Id,
+                    Descricao = t.Descricao,
+                    Valor = t.Valor,
                     Tipo = t.Tipo.ToString(),
                     Pessoa = t.Pessoa.Nome,
                     Categoria = t.Categoria.Descricao
@@ -43,39 +45,50 @@ namespace ControleGastos.Api.Controllers
 
         // POST: api/transacao
         [HttpPost]
-        public async Task<ActionResult> Post(Transacao transacao)
+        public async Task<ActionResult<TransacaoReadDto>> Post(TransacaoCreateDto dto)
         {
-            var pessoa = await _context.Pessoas.FindAsync(transacao.PessoaId);
+            var pessoa = await _context.Pessoas.FindAsync(dto.PessoaId);
             if (pessoa == null)
                 return BadRequest("Pessoa não encontrada.");
 
-            var categoria = await _context.Categorias.FindAsync(transacao.CategoriaId);
+            var categoria = await _context.Categorias.FindAsync(dto.CategoriaId);
             if (categoria == null)
                 return BadRequest("Categoria não encontrada.");
 
             // REGRA 1: menor de idade só pode despesa
-            if (pessoa.Idade < 18 && transacao.Tipo == TipoTransacao.Receita)
+            if (pessoa.Idade < 18 && dto.Tipo == TipoTransacao.Receita)
                 return BadRequest("Menor de idade só pode registrar despesas.");
 
             // REGRA 2: validar finalidade da categoria
-            if (categoria.Finalidade == FinalidadeCategoria.Despesa && transacao.Tipo == TipoTransacao.Receita)
+            if (categoria.Finalidade == FinalidadeCategoria.Despesa && dto.Tipo == TipoTransacao.Receita)
                 return BadRequest("Categoria não permite receitas.");
 
-            if (categoria.Finalidade == FinalidadeCategoria.Receita && transacao.Tipo == TipoTransacao.Despesa)
+            if (categoria.Finalidade == FinalidadeCategoria.Receita && dto.Tipo == TipoTransacao.Despesa)
                 return BadRequest("Categoria não permite despesas.");
+
+            var transacao = new Transacao
+            {
+                Descricao = dto.Descricao,
+                Valor = dto.Valor,
+                Tipo = dto.Tipo,
+                PessoaId = dto.PessoaId,
+                CategoriaId = dto.CategoriaId
+            };
 
             _context.Transacoes.Add(transacao);
             await _context.SaveChangesAsync();
 
-            return Ok(new
+            var result = new TransacaoReadDto
             {
-                transacao.Id,
-                transacao.Descricao,
-                transacao.Valor,
-                transacao.Tipo,
-                transacao.PessoaId,
-                transacao.CategoriaId
-            });
+                Id = transacao.Id,
+                Descricao = transacao.Descricao,
+                Valor = transacao.Valor,
+                Tipo = transacao.Tipo.ToString(),
+                Pessoa = pessoa.Nome,
+                Categoria = categoria.Descricao
+            };
+
+            return CreatedAtAction(nameof(Get), new { id = transacao.Id }, result);
         }
     }
 }
